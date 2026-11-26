@@ -1,22 +1,138 @@
+require('dotenv').config();
+
+const sql = require('mssql');
+const dbConfig = require('./dbConfig');
 const express = require('express');
+
 const app = express();
+app.use(express.json());
 
 app.get('/', (req, res) => {
-  res.send('Welcome to the Book Category API');
+  res.status(200).json({ message: 'Bookcat API is running' });
 });
 
-app.get('/categories', (req, res) => {
-  res.json([
-    { id: 1, name: 'Fiction' },
-    { id: 2, name: 'Non-Fiction' },
-    { id: 3, name: 'Biography' }
-  ]);
+// GET all authors
+app.get('/authors', async (req, res) => {
+  let pool;
+  try {
+    pool = await sql.connect(dbConfig);
+    const result = await pool.request().query('SELECT AuthorID, Name FROM Author');
+    res.status(200).json(result.recordset);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Database error' });
+  } finally {
+    if (pool) await pool.close();
+  }
 });
 
-app.get('/about', (req, res) => {
-  res.send('Hi, I am Suriya. I am learning backend development with Node and Express.');
+// GET one author
+app.get('/authors/:id', async (req, res) => {
+  const authorId = Number(req.params.id);
+  if (!Number.isInteger(authorId)) {
+    return res.status(400).json({ error: 'Invalid author id' });
+  }
+
+  let pool;
+  try {
+    pool = await sql.connect(dbConfig);
+    const result = await pool.request()
+      .input('id', sql.Int, authorId)
+      .query('SELECT AuthorID, Name FROM Author WHERE AuthorID = @id');
+    if (result.recordset.length === 0) {
+      return res.status(404).json({ error: 'Not found' });
+    }
+    return res.status(200).json(result.recordset[0]);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Database error' });
+  } finally {
+    if (pool) await pool.close();
+  }
 });
 
-app.listen(3000, () => {
-  console.log('Listening on port 3000');
+// POST a new author
+app.post('/authors', async (req, res) => {
+  const authorId = Number(req.body?.id);
+  const name = req.body?.name;
+  if (!Number.isInteger(authorId) || typeof name !== 'string' || !name.trim()) {
+    return res.status(400).json({ error: 'A numeric id and non-empty name are required' });
+  }
+
+  let pool;
+  try {
+    pool = await sql.connect(dbConfig);
+    const result = await pool.request()
+      .input('id', sql.Int, authorId)
+      .input('name', sql.NVarChar(255), name.trim())
+      .query('INSERT INTO Author (AuthorID, Name) OUTPUT INSERTED.* VALUES (@id, @name)');
+    return res.status(201).json(result.recordset[0]);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Database error' });
+  } finally {
+    if (pool) await pool.close();
+  }
+});
+
+// PUT: change an author's name
+app.put('/authors/:id', async (req, res) => {
+  const authorId = Number(req.params.id);
+  const name = req.body?.name;
+  if (!Number.isInteger(authorId)) {
+    return res.status(400).json({ error: 'Invalid author id' });
+  }
+  if (typeof name !== 'string' || !name.trim()) {
+    return res.status(400).json({ error: 'A non-empty name is required' });
+  }
+
+  let pool;
+  try {
+    pool = await sql.connect(dbConfig);
+    const result = await pool.request()
+      .input('id', sql.Int, authorId)
+      .input('name', sql.NVarChar(255), name.trim())
+      .query('UPDATE Author SET Name = @name OUTPUT INSERTED.* WHERE AuthorID = @id');
+    if (result.rowsAffected[0] === 0) {
+      return res.status(404).json({ error: 'Not found' });
+    }
+    return res.status(200).json(result.recordset[0]);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Database error' });
+  } finally {
+    if (pool) await pool.close();
+  }
+});
+
+// DELETE an author
+app.delete('/authors/:id', async (req, res) => {
+  const authorId = Number(req.params.id);
+  if (!Number.isInteger(authorId)) {
+    return res.status(400).json({ error: 'Invalid author id' });
+  }
+
+  let pool;
+  try {
+    pool = await sql.connect(dbConfig);
+    const result = await pool.request()
+      .input('id', sql.Int, authorId)
+      .query('DELETE FROM Author WHERE AuthorID = @id');
+    if (result.rowsAffected[0] === 0) {
+      return res.status(404).json({ error: 'Not found' });
+    }
+    return res.status(204).send();
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Database error' });
+  } finally {
+    if (pool) await pool.close();
+  }
+});
+
+
+
+const port = process.env.PORT || 3000;
+app.listen(port, () => {
+  console.log(`Listening on port ${port}`);
 });
