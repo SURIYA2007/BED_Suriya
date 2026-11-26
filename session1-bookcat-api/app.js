@@ -37,7 +37,7 @@ app.get('/authors/:id', async (req, res) => {
   try {
     pool = await sql.connect(dbConfig);
     const result = await pool.request()
-      .input('id', sql.Int, authorId)
+      .input('id', sql.SmallInt, authorId)
       .query('SELECT AuthorID, Name FROM Author WHERE AuthorID = @id');
     if (result.recordset.length === 0) {
       return res.status(404).json({ error: 'Not found' });
@@ -55,16 +55,16 @@ app.get('/authors/:id', async (req, res) => {
 app.post('/authors', async (req, res) => {
   const authorId = Number(req.body?.id);
   const name = req.body?.name;
-  if (!Number.isInteger(authorId) || typeof name !== 'string' || !name.trim()) {
-    return res.status(400).json({ error: 'A numeric id and non-empty name are required' });
+  if (!Number.isInteger(authorId) || typeof name !== 'string' || !name.trim() || name.trim().length > 50) {
+    return res.status(400).json({ error: 'A numeric id and a name of 1 to 50 characters are required' });
   }
 
   let pool;
   try {
     pool = await sql.connect(dbConfig);
     const result = await pool.request()
-      .input('id', sql.Int, authorId)
-      .input('name', sql.NVarChar(255), name.trim())
+      .input('id', sql.SmallInt, authorId)
+      .input('name', sql.VarChar(50), name.trim())
       .query('INSERT INTO Author (AuthorID, Name) OUTPUT INSERTED.* VALUES (@id, @name)');
     return res.status(201).json(result.recordset[0]);
   } catch (err) {
@@ -82,16 +82,16 @@ app.put('/authors/:id', async (req, res) => {
   if (!Number.isInteger(authorId)) {
     return res.status(400).json({ error: 'Invalid author id' });
   }
-  if (typeof name !== 'string' || !name.trim()) {
-    return res.status(400).json({ error: 'A non-empty name is required' });
+  if (typeof name !== 'string' || !name.trim() || name.trim().length > 50) {
+    return res.status(400).json({ error: 'A name of 1 to 50 characters is required' });
   }
 
   let pool;
   try {
     pool = await sql.connect(dbConfig);
     const result = await pool.request()
-      .input('id', sql.Int, authorId)
-      .input('name', sql.NVarChar(255), name.trim())
+      .input('id', sql.SmallInt, authorId)
+      .input('name', sql.VarChar(50), name.trim())
       .query('UPDATE Author SET Name = @name OUTPUT INSERTED.* WHERE AuthorID = @id');
     if (result.rowsAffected[0] === 0) {
       return res.status(404).json({ error: 'Not found' });
@@ -116,7 +116,7 @@ app.delete('/authors/:id', async (req, res) => {
   try {
     pool = await sql.connect(dbConfig);
     const result = await pool.request()
-      .input('id', sql.Int, authorId)
+      .input('id', sql.SmallInt, authorId)
       .query('DELETE FROM Author WHERE AuthorID = @id');
     if (result.rowsAffected[0] === 0) {
       return res.status(404).json({ error: 'Not found' });
